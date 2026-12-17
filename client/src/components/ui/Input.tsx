@@ -28,6 +28,9 @@ export function Input({
 }: InputProps) {
   const [hidden, setHidden] = useState(!!secureTextEntry);
   const isSecure = passwordToggle ? hidden : secureTextEntry;
+  const fieldBorder = error
+    ? "border-red-400 web:focus-within:border-red-600 web:focus-within:ring-red-600"
+    : "border-aqua-100 focus:border-aqua-400 web:focus-within:border-aqua-700 web:focus-within:ring-aqua-700";
 
   return (
     <View className="gap-1">
@@ -38,9 +41,7 @@ export function Input({
         </Text>
       ) : null}
       <View
-        className={`flex-row items-center border rounded-2xl bg-white px-3 ${
-          error ? "border-red-400" : "border-aqua-100 focus:border-aqua-400"
-        }`}
+        className={`flex-row items-center border rounded-2xl bg-white px-3 web:focus-within:ring-1 ${fieldBorder}`}
       >
         {leftIcon ? (
           <Ionicons
@@ -51,8 +52,7 @@ export function Input({
           />
         ) : null}
         <TextInput
-          className={`flex-1 py-3.5 text-base text-gray-900 ${className}`}
-          placeholderTextColor="#9ca3af"
+          className={`flex-1 py-3.5 text-base text-gray-900 web:focus:outline-none web:autofill:shadow-[inset_0_0_0_1000px_white] ${className}`}
           secureTextEntry={isSecure}
           {...props}
         />
