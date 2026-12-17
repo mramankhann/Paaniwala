@@ -51,8 +51,8 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <AuthProvider>
-        <PwaRegistration />
         <Stack screenOptions={{ headerShown: false }} />
+        <PwaRegistration />
         <Toast />
       </AuthProvider>
     </SafeAreaProvider>
