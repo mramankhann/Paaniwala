@@ -1,31 +1,72 @@
 const nodemailer = require("nodemailer");
 
-// Build a nodemailer transport from env. Returns null when SMTP isn't
-// configured so callers can fall back cleanly.
-function buildTransport() {
-  const { SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS } = process.env;
-  if (!SMTP_HOST || !SMTP_PORT || !SMTP_USER || !SMTP_PASS) return null;
-  return nodemailer.createTransport({
-    host: SMTP_HOST,
-    port: Number(SMTP_PORT),
-    secure: Number(SMTP_PORT) === 465, // 465 = implicit TLS, otherwise STARTTLS
-    auth: { user: SMTP_USER, pass: SMTP_PASS },
-  });
+const BREVO_EMAIL_ENDPOINT = "https://api.brevo.com/v3/smtp/email";
+const BREVO_TIMEOUT_MS = 8_000;
+
+function buildBrevoTransport(apiKey, from) {
+  const namedAddress = from.match(/^(.+?)\s*<([^<>]+)>$/);
+  const sender = namedAddress
+    ? { name: namedAddress[1].trim(), email: namedAddress[2].trim() }
+    : { name: "Paani Wala", email: from };
+
+  return {
+    async sendMail({ to, subject, html, text }) {
+      const response = await fetch(BREVO_EMAIL_ENDPOINT, {
+        method: "POST",
+        headers: {
+          "api-key": apiKey,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          sender,
+          to: [{ email: to }],
+          subject,
+          htmlContent: html,
+          textContent: text,
+        }),
+        redirect: "error",
+        signal: AbortSignal.timeout(BREVO_TIMEOUT_MS),
+      });
+
+      // The response can contain recipient data. Log only the HTTP status.
+      await response.body?.cancel();
+      if (!response.ok) {
+        throw new Error(`Brevo email API returned HTTP ${response.status}`);
+      }
+    },
+  };
 }
 
-let transporter = buildTransport();
+function buildTransport() {
+  const apiKey = process.env.BREVO_API_KEY?.trim();
+  if (apiKey) {
+    const from = process.env.MAIL_FROM?.trim();
+    return from ? buildBrevoTransport(apiKey, from) : null;
+  }
+
+  const { SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS } = process.env;
+  if (!SMTP_HOST || !SMTP_PORT || !SMTP_USER || !SMTP_PASS) return null;
+  return nodemailer.createTransport(
+    {
+      host: SMTP_HOST,
+      port: Number(SMTP_PORT),
+      secure: Number(SMTP_PORT) === 465, // 465 = implicit TLS, otherwise STARTTLS
+      auth: { user: SMTP_USER, pass: SMTP_PASS },
+    },
+    { from: process.env.MAIL_FROM || SMTP_USER }
+  );
+}
+
+const transporter = buildTransport();
 
 function isConfigured() {
   return transporter !== null;
 }
 
-// Warn once at startup if we're running in production without SMTP: otherwise
-// verification and password-reset emails silently never send, leaving users
-// unable to verify their email or reset their password.
 if (process.env.NODE_ENV === "production" && !isConfigured()) {
   console.warn(
-    "WARNING: SMTP is not configured in production — verification and password-" +
-      "reset emails will NOT be sent. Set SMTP_HOST, SMTP_PORT, SMTP_USER and SMTP_PASS."
+    "WARNING: Email delivery is unavailable. Set BREVO_API_KEY and MAIL_FROM, " +
+      "or configure the SMTP transport."
   );
 }
 
@@ -79,14 +120,13 @@ function resetHtml(url) {
 async function sendVerificationOtp(to, otp) {
   if (!isConfigured()) {
     console.error(
-      `[emailService] SMTP not configured — could NOT send verification email to ${to}.`
+      `[emailService] Email delivery not configured — could NOT send verification email to ${to}.`
     );
     return { sent: false };
   }
 
   try {
     await transporter.sendMail({
-      from: process.env.MAIL_FROM || process.env.SMTP_USER,
       to,
       subject: "Your Paani Wala verification code",
       html: otpEmailHtml(otp),
@@ -108,16 +148,15 @@ async function sendPasswordResetEmail(to, url) {
 
   if (!isConfigured()) {
     if (isDev) {
-      console.log(`\n[emailService] SMTP not configured — dev reset link for ${to}:\n${url}\n`);
+      console.log(`\n[emailService] Email delivery not configured — dev reset link for ${to}:\n${url}\n`);
     } else {
-      console.error(`[emailService] SMTP not configured — could NOT send password-reset email to ${to}.`);
+      console.error(`[emailService] Email delivery not configured — could NOT send password-reset email to ${to}.`);
     }
     return { sent: false, devLink: isDev ? url : undefined };
   }
 
   try {
     await transporter.sendMail({
-      from: process.env.MAIL_FROM || process.env.SMTP_USER,
       to,
       subject: "Reset your Paani Wala password",
       html: resetHtml(url),
