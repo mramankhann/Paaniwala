@@ -167,6 +167,14 @@ export default function LoginScreen() {
         : data?.error ?? "Something went wrong. Please try again.";
 
       if (status === 403 && data?.needsVerification) {
+        const openVerification = () => router.replace({
+          pathname: "/(auth)/verify-otp",
+          params: { email: email.trim() },
+        });
+        if (Platform.OS === "web") {
+          openVerification();
+          return;
+        }
         Alert.alert(
           "Verify your email",
           msg,
@@ -174,15 +182,15 @@ export default function LoginScreen() {
             { text: "Cancel", style: "cancel" },
             {
               text: "Enter OTP",
-              onPress: () =>
-                router.replace({
-                  pathname: "/(auth)/verify-otp",
-                  params: { email: email.trim() },
-                }),
+              onPress: openVerification,
             },
           ]
         );
       } else if (status === 404) {
+        if (Platform.OS === "web") {
+          setErrors((previous) => ({ ...previous, email: msg }));
+          return;
+        }
         Alert.alert("Not registered", msg, [
           { text: "Cancel", style: "cancel" },
           {

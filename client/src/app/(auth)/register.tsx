@@ -3,12 +3,12 @@ import {
   View,
   Text,
   TouchableOpacity,
-  Alert,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
   StatusBar,
   ActivityIndicator,
+  StyleSheet,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
@@ -146,6 +146,10 @@ export default function RegisterScreen() {
   const [locating, setLocating] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errors, setErrors] = useState<FormErrors>({});
+  const [submissionError, setSubmissionError] = useState<{
+    message: string;
+    alreadyRegistered: boolean;
+  } | null>(null);
 
   // ── helpers ──────────────────────────────────────────────────────────────
   async function captureLocation() {
@@ -188,6 +192,7 @@ export default function RegisterScreen() {
   }
 
   async function handleRegister() {
+    setSubmissionError(null);
     if (!validate()) return;
     setLoading(true);
     try {
@@ -209,26 +214,14 @@ export default function RegisterScreen() {
         params: { email: registeredEmail || email.trim() },
       });
     } catch (err: unknown) {
-      const status = (err as { response?: { status?: number } })?.response
-        ?.status;
-      const msg =
-        (err as { response?: { data?: { error?: string } } })?.response?.data
-          ?.error ?? "Something went wrong. Please try again.";
-      if (status === 409) {
-        Alert.alert("Already registered", msg, [
-          { text: "Cancel", style: "cancel" },
-          {
-            text: "Log in",
-            onPress: () =>
-              router.replace({
-                pathname: "/(auth)/login",
-                params: { email: email.trim() },
-              }),
-          },
-        ]);
-      } else {
-        toastError({ title: "Couldn't sign up", message: msg });
-      }
+      const response = (err as { response?: { status?: number; data?: { error?: string } } })?.response;
+      const alreadyRegistered = response?.status === 409;
+      setSubmissionError({
+        alreadyRegistered,
+        message: alreadyRegistered
+          ? "An account already exists for this email. Sign in to continue."
+          : response?.data?.error ?? "Couldn't create the account. Please try again in a moment.",
+      });
     } finally {
       setLoading(false);
     }
@@ -476,6 +469,7 @@ export default function RegisterScreen() {
                 value={email}
                 onChangeText={(t) => {
                   setEmail(t);
+                  setSubmissionError(null);
                   if (errors.email)
                     setErrors((e) => ({ ...e, email: undefined }));
                 }}
@@ -698,6 +692,24 @@ export default function RegisterScreen() {
             </View>
 
             {/* ── Primary CTA ─────────────────────────────────────────────── */}
+            {submissionError && (
+              <View style={styles.submissionError}>
+                <Text accessibilityRole="alert" style={styles.submissionErrorText}>
+                  {submissionError.message}
+                </Text>
+                {submissionError.alreadyRegistered && (
+                  <TouchableOpacity
+                    accessibilityRole="link"
+                    onPress={() => router.replace({
+                      pathname: "/(auth)/login",
+                      params: { email: email.trim() },
+                    })}
+                  >
+                    <Text style={styles.submissionErrorLink}>Go to Sign In</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+            )}
             <TouchableOpacity
               disabled={!canSubmit || loading}
               onPress={handleRegister}
@@ -785,3 +797,20 @@ export default function RegisterScreen() {
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  submissionError: {
+    marginTop: 16,
+    padding: 12,
+    borderRadius: 12,
+    backgroundColor: RED_BG,
+    gap: 6,
+  },
+  submissionErrorText: { color: "#991B1B", fontSize: 14 },
+  submissionErrorLink: {
+    color: BRAND_DARK,
+    fontSize: 14,
+    fontWeight: "700",
+    textDecorationLine: "underline",
+  },
+});
