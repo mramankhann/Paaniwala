@@ -86,6 +86,37 @@ export async function reverseGeocodePlaceName(
   }
 }
 
+/** Looks up a web signup area using only a fresh device location. */
+export async function lookupCurrentWebArea(coords: Coords): Promise<string | null> {
+  const query = new URLSearchParams({
+    latitude: coords.lat.toFixed(3),
+    longitude: coords.lng.toFixed(3),
+    localityLanguage: "en",
+  });
+
+  try {
+    const response = await fetch(
+      `https://api.bigdatacloud.net/data/reverse-geocode-client?${query}`,
+      {
+        credentials: "omit",
+        referrerPolicy: "no-referrer",
+        signal: AbortSignal.timeout(4000),
+      }
+    );
+    if (!response.ok) return null;
+
+    const { locality, city, principalSubdivision } = await response.json();
+    const parts = [locality, city, principalSubdivision]
+      .filter((value): value is string => typeof value === "string")
+      .map((value) => value.trim())
+      .filter(Boolean);
+
+    return [...new Set(parts)].join(", ") || null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Requests foreground location permission and returns the device coords
  * plus a best-effort place name. Always resolves — inspect the `ok` flag.

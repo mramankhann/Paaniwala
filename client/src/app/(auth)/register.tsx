@@ -16,7 +16,11 @@ import { useRouter, useLocalSearchParams } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import { Input } from "../../components/ui/Input";
 import { registerUser, UserRole } from "../../api/auth";
-import { requestCurrentLocation, Coords } from "../../lib/location";
+import {
+  lookupCurrentWebArea,
+  requestCurrentLocation,
+  type Coords,
+} from "../../lib/location";
 import { APP_NAME } from "../../constants/brand";
 import { toastError } from "../../lib/toast";
 
@@ -155,16 +159,19 @@ export default function RegisterScreen() {
   async function captureLocation() {
     setLocating(true);
     const result = await requestCurrentLocation();
-    setLocating(false);
     if (result.ok) {
+      const label = Platform.OS === "web" && !result.placeName
+        ? await lookupCurrentWebArea(result.coords)
+        : result.placeName;
       setCoords(result.coords);
-      setPlaceName(result.placeName);
+      setPlaceName(label);
       setErrors((e) => ({ ...e, location: undefined }));
     } else {
       setCoords(null);
       setPlaceName(null);
       toastError({ title: "Location needed", message: result.message });
     }
+    setLocating(false);
   }
 
   function validate(): boolean {
@@ -634,12 +641,16 @@ export default function RegisterScreen() {
                     style={{ fontSize: 12, color: GRAY, marginTop: 3, lineHeight: 17 }}
                   >
                     {coords
-                      ? placeName ||
-                        `${coords.lat.toFixed(5)}, ${coords.lng.toFixed(5)}`
+                      ? placeName ?? "Area name unavailable. You can continue."
                       : role === "seller"
                         ? "Required so nearby buyers can find you."
                         : "Helps us show water sellers close to you."}
                   </Text>
+                  {Platform.OS === "web" ? (
+                    <Text style={{ fontSize: 12, color: GRAY, marginTop: 3, lineHeight: 17 }}>
+                      BigDataCloud uses your approximate location to find the area name.
+                    </Text>
+                  ) : null}
                   {errors.location ? (
                     <Text
                       style={{ fontSize: 12, color: RED, marginTop: 4 }}
