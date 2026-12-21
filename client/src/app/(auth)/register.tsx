@@ -12,7 +12,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
-import { useRouter, useLocalSearchParams } from "expo-router";
+import { Link, useRouter, useLocalSearchParams } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import { Input } from "../../components/ui/Input";
 import { registerUser, UserRole } from "../../api/auth";
@@ -161,7 +161,7 @@ export default function RegisterScreen() {
     const result = await requestCurrentLocation();
     if (result.ok) {
       const label = Platform.OS === "web" && !result.placeName
-        ? await lookupCurrentWebArea(result.coords)
+        ? await lookupCurrentWebArea(result.coords, result.accuracyMeters)
         : result.placeName;
       setCoords(result.coords);
       setPlaceName(label);
@@ -641,12 +641,25 @@ export default function RegisterScreen() {
                     style={{ fontSize: 12, color: GRAY, marginTop: 3, lineHeight: 17 }}
                   >
                     {coords
-                      ? placeName ?? "Area name unavailable. You can continue."
+                      ? placeName
+                        ? Platform.OS === "web" ? ` ${placeName}` : placeName
+                        : "Area name unavailable. You can continue."
                       : role === "seller"
                         ? "Required so nearby buyers can find you."
                         : "Helps us show water sellers close to you."}
                   </Text>
-                  {Platform.OS === "web" ? (
+                  {Platform.OS === "web" && coords ? (
+                    <>
+                      <Link
+                        href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${coords.lat},${coords.lng}`)}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        style={{ color: BRAND, fontSize: 12, fontWeight: "700", marginTop: 4 }}
+                      >
+                        Check pin in Google Maps
+                      </Link>
+                    </>
+                  ) : Platform.OS === "web" ? (
                     <Text style={{ fontSize: 12, color: GRAY, marginTop: 3, lineHeight: 17 }}>
                       BigDataCloud uses your approximate location to find the area name.
                     </Text>

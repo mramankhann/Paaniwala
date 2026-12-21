@@ -1,4 +1,5 @@
 import * as Location from "expo-location";
+import { Platform } from "react-native";
 
 export interface Coords {
   lat: number;
@@ -6,7 +7,7 @@ export interface Coords {
 }
 
 export type LocationResult =
-  | { ok: true; coords: Coords; placeName: string | null }
+  | { ok: true; coords: Coords; placeName: string | null; accuracyMeters: number | null }
   | { ok: false; reason: "denied" | "services-off" | "error"; message: string };
 
 /** Build a short human-readable place label from a reverse-geocode hit. */
@@ -87,7 +88,10 @@ export async function reverseGeocodePlaceName(
 }
 
 /** Looks up a web signup area using only a fresh device location. */
-export async function lookupCurrentWebArea(coords: Coords): Promise<string | null> {
+export async function lookupCurrentWebArea(
+  coords: Coords,
+  accuracyMeters: number | null
+): Promise<string | null> {
   const query = new URLSearchParams({
     latitude: coords.lat.toFixed(3),
     longitude: coords.lng.toFixed(3),
@@ -105,8 +109,13 @@ export async function lookupCurrentWebArea(coords: Coords): Promise<string | nul
     );
     if (!response.ok) return null;
 
-    const { locality, city, principalSubdivision } = await response.json();
-    const parts = [locality, city, principalSubdivision]
+    const { lookupSource, locality, city, principalSubdivision } = await response.json();
+    if (lookupSource !== "coordinates" && lookupSource !== "reverseGeocoding") {
+      return null;
+    }
+
+    const showLocality = accuracyMeters !== null && accuracyMeters <= 200;
+    const parts = [showLocality ? locality : null, city, principalSubdivision]
       .filter((value): value is string => typeof value === "string")
       .map((value) => value.trim())
       .filter(Boolean);
@@ -143,17 +152,19 @@ export async function requestCurrentLocation(): Promise<LocationResult> {
       };
     }
 
-    // High accuracy → tighter lat/lng → better reverse-geocode street match.
-    // Prefer a fresh reading; fall back if the device is slow to lock GPS.
+    // Expo web defaults to an indefinitely cached position without maximumAge.
+    const webOptions = Platform.OS === "web" ? { maximumAge: 0, timeout: 8000 } : {};
     let pos: Location.LocationObject;
     try {
       pos = await Location.getCurrentPositionAsync({
         accuracy: Location.Accuracy.High,
         mayShowUserSettingsDialog: true,
+        ...webOptions,
       });
     } catch {
       pos = await Location.getCurrentPositionAsync({
         accuracy: Location.Accuracy.Balanced,
+        ...webOptions,
       });
     }
     const coords = {
@@ -161,7 +172,7 @@ export async function requestCurrentLocation(): Promise<LocationResult> {
       lng: pos.coords.longitude,
     };
     const placeName = await reverseGeocodePlaceName(coords);
-    return { ok: true, coords, placeName };
+    return { ok: true, coords, placeName, accuracyMeters: pos.coords.accuracy };
   } catch (err: any) {
     return {
       ok: false,
