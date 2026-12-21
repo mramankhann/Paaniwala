@@ -7,7 +7,7 @@ export interface Coords {
 }
 
 export type LocationResult =
-  | { ok: true; coords: Coords; placeName: string | null; accuracyMeters: number | null }
+  | { ok: true; coords: Coords; placeName: string | null }
   | { ok: false; reason: "denied" | "services-off" | "error"; message: string };
 
 /** Build a short human-readable place label from a reverse-geocode hit. */
@@ -88,10 +88,7 @@ export async function reverseGeocodePlaceName(
 }
 
 /** Looks up a web signup area using only a fresh device location. */
-export async function lookupCurrentWebArea(
-  coords: Coords,
-  accuracyMeters: number | null
-): Promise<string | null> {
+export async function lookupCurrentWebArea(coords: Coords): Promise<string | null> {
   const query = new URLSearchParams({
     latitude: coords.lat.toFixed(3),
     longitude: coords.lng.toFixed(3),
@@ -114,8 +111,7 @@ export async function lookupCurrentWebArea(
       return null;
     }
 
-    const showLocality = accuracyMeters !== null && accuracyMeters <= 200;
-    const parts = [showLocality ? locality : null, city, principalSubdivision]
+    const parts = [locality, city, principalSubdivision]
       .filter((value): value is string => typeof value === "string")
       .map((value) => value.trim())
       .filter(Boolean);
@@ -172,7 +168,7 @@ export async function requestCurrentLocation(): Promise<LocationResult> {
       lng: pos.coords.longitude,
     };
     const placeName = await reverseGeocodePlaceName(coords);
-    return { ok: true, coords, placeName, accuracyMeters: pos.coords.accuracy };
+    return { ok: true, coords, placeName };
   } catch (err: any) {
     return {
       ok: false,

@@ -147,6 +147,7 @@ export default function RegisterScreen() {
   const [businessAddress, setBusinessAddress] = useState("");
   const [coords, setCoords] = useState<Coords | null>(null);
   const [placeName, setPlaceName] = useState<string | null>(null);
+  const [areaOverride, setAreaOverride] = useState<string | null>(null);
   const [locating, setLocating] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errors, setErrors] = useState<FormErrors>({});
@@ -161,7 +162,7 @@ export default function RegisterScreen() {
     const result = await requestCurrentLocation();
     if (result.ok) {
       const label = Platform.OS === "web" && !result.placeName
-        ? await lookupCurrentWebArea(result.coords, result.accuracyMeters)
+        ? await lookupCurrentWebArea(result.coords)
         : result.placeName;
       setCoords(result.coords);
       setPlaceName(label);
@@ -171,6 +172,7 @@ export default function RegisterScreen() {
       setPlaceName(null);
       toastError({ title: "Location needed", message: result.message });
     }
+    setAreaOverride(null);
     setLocating(false);
   }
 
@@ -637,32 +639,52 @@ export default function RegisterScreen() {
                   >
                     {coords ? "Location captured ✓" : "Share your location"}
                   </Text>
-                  <Text
-                    style={{ fontSize: 12, color: GRAY, marginTop: 3, lineHeight: 17 }}
-                  >
-                    {coords
-                      ? placeName
-                        ? Platform.OS === "web" ? ` ${placeName}` : placeName
-                        : "Area name unavailable. You can continue."
-                      : role === "seller"
-                        ? "Required so nearby buyers can find you."
-                        : "Helps us show water sellers close to you."}
-                  </Text>
+                  {areaOverride === null ? (
+                    <Text style={{ fontSize: 12, color: GRAY, marginTop: 3, lineHeight: 17 }}>
+                      {coords
+                        ? placeName ?? "Area name unavailable. You can continue."
+                        : role === "seller"
+                          ? "Required so nearby buyers can find you."
+                          : "Helps us show water sellers close to you."}
+                    </Text>
+                  ) : null}
                   {Platform.OS === "web" && coords ? (
-                    <>
+                    <View style={{ gap: 8, marginTop: 6 }}>
+                      {areaOverride === null ? (
+                        <TouchableOpacity
+                          accessibilityRole="button"
+                          disabled={locating}
+                          onPress={() => setAreaOverride(placeName ?? "")}
+                          style={{ alignSelf: "flex-start" }}
+                        >
+                          <Text style={{ color: BRAND, fontSize: 12, fontWeight: "700" }}>
+                            {placeName ? "Update area name" : "Enter area name"}
+                          </Text>
+                        </TouchableOpacity>
+                      ) : (
+                        <>
+                          <Input
+                            label="Area name"
+                            accessibilityLabel="Area name"
+                            placeholder="Neighborhood or locality"
+                            editable={!locating}
+                            value={areaOverride}
+                            onChangeText={setAreaOverride}
+                          />
+                          <Text style={{ fontSize: 12, color: GRAY }}>
+                            This name is shown on this screen only. Your map pin stays in the same place.
+                          </Text>
+                        </>
+                      )}
                       <Link
                         href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${coords.lat},${coords.lng}`)}`}
                         target="_blank"
                         rel="noopener noreferrer"
-                        style={{ color: BRAND, fontSize: 12, fontWeight: "700", marginTop: 4 }}
+                        style={{ color: BRAND, fontSize: 12, fontWeight: "700" }}
                       >
                         Check pin in Google Maps
                       </Link>
-                    </>
-                  ) : Platform.OS === "web" ? (
-                    <Text style={{ fontSize: 12, color: GRAY, marginTop: 3, lineHeight: 17 }}>
-                      BigDataCloud uses your approximate location to find the area name.
-                    </Text>
+                    </View>
                   ) : null}
                   {errors.location ? (
                     <Text
